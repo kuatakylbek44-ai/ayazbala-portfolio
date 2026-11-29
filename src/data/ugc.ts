@@ -1,3 +1,5 @@
+import type { Language } from '../i18n/translations'
+
 export type UGCWork = {
   type: 'reels' | 'post' | 'video'
   url: string
@@ -5,7 +7,8 @@ export type UGCWork = {
 
 export type UGCItem = {
   company: string
-  logo: { src: string; top: string }
+  logo: { src: string; top?: string; fit?: 'contain' }
+  description?: Record<Language, string>
   instagram: UGCWork[]
   tiktok: UGCWork[]
 }
@@ -50,5 +53,14 @@ export const ugcItems: UGCItem[] = [
       { type: 'video', url: 'https://vt.tiktok.com/ZSbb5f6oc/' },
       { type: 'video', url: 'https://vt.tiktok.com/ZSbb54efd/' },
     ],
+  },
+  {
+    company: 'FIFINE',
+    logo: { src: `${import.meta.env.BASE_URL}images/brands/fifine.png`, fit: 'contain' },
+    description: { kk: 'FIFINE микрофоны', ru: 'Микрофон FIFINE', en: 'FIFINE microphone' },
+    instagram: [
+      { type: 'reels', url: 'https://www.instagram.com/reel/DgAUMJ7ulM4/' },
+    ],
+    tiktok: [],
   },
 ]

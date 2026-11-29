@@ -17,7 +17,7 @@ export function UGCPortfolio({ language }: { language: Language }) {
       {ugcItems.map(company => <details className="ugc-company" name="ugc-company" key={company.company}>
         <summary>
           <span className="ugc-company-brand">
-            <span className="ugc-company-logo" aria-hidden="true">
+            <span className={`ugc-company-logo${company.logo.fit === 'contain' ? ' ugc-company-logo--contain' : ''}`} aria-hidden="true">
               <img src={company.logo.src} style={{ top: company.logo.top }} alt="" />
             </span>
             <span>{company.company}</span>
@@ -25,7 +25,8 @@ export function UGCPortfolio({ language }: { language: Language }) {
           <ChevronDown size={17} />
         </summary>
         <div className="ugc-company-content">
-          {(['instagram', 'tiktok'] as const).map(platform => <div className="ugc-platform" key={platform}>
+          {company.description && <p className="ugc-company-description">{company.description[language]}</p>}
+          {(['instagram', 'tiktok'] as const).filter(platform => company[platform].length > 0).map(platform => <div className="ugc-platform" key={platform}>
             <div className="ugc-platform-name"><SocialIcon platform={platform} size={17} /><span>{platform === 'instagram' ? 'Instagram' : 'TikTok'}</span></div>
             <div className="ugc-work-links">{company[platform].map((work, index, works) => {
               const sameType = works.filter(item => item.type === work.type)

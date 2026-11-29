@@ -126,12 +126,14 @@ h2 { max-width:21ch; font-size:clamp(35px,4.5vw,58px); line-height:1.09; letter-
 .ugc-company-brand { display:flex; align-items:center; gap:12px; min-width:0; }
 .ugc-company-logo { position:relative; display:block; width:40px; height:40px; flex-shrink:0; overflow:hidden; border-radius:50%; border:1px solid rgba(255,255,255,.16); background:#151820; box-shadow:0 2px 8px rgba(0,0,0,.2); }
 .ugc-company-logo img { position:absolute; display:block; width:151.55%; max-width:none; height:auto; left:-25.78%; }
+.ugc-company-logo--contain img { position:static; width:100%; height:100%; padding:4px; object-fit:contain; }
 .ugc-company summary svg { color:var(--cyan); flex-shrink:0; transition:transform .2s ease; }
 .ugc-company[open] { border-color:rgba(125,211,252,.35); }
 .ugc-company[open] summary svg { transform:rotate(180deg); }
 .ugc-company summary:hover { background:rgba(125,211,252,.05); }
 .ugc-company summary:focus-visible,.ugc-work-links a:focus-visible { outline:2px solid var(--cyan); outline-offset:-3px; }
 .ugc-company-content { display:grid; gap:16px; padding:16px 18px 18px; border-top:1px solid var(--line); }
+.ugc-company-description { margin:0; color:var(--muted); font-size:14px; line-height:1.6; }
 .ugc-platform-name { display:flex; align-items:center; gap:8px; margin-bottom:8px; color:var(--muted); font-size:12px; }
 .ugc-platform-name svg { color:var(--cyan); flex-shrink:0; }
 .ugc-work-links { display:flex; flex-wrap:wrap; gap:7px; }
