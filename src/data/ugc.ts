@@ -61,6 +61,8 @@ export const ugcItems: UGCItem[] = [
     instagram: [
       { type: 'reels', url: 'https://www.instagram.com/reel/DgAUMJ7ulM4/' },
     ],
-    tiktok: [],
+    tiktok: [
+      { type: 'video', url: 'https://vt.tiktok.com/ZSsf76a4m/' },
+    ],
   },
 ]
