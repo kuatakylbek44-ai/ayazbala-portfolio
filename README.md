@@ -20,7 +20,7 @@ npm run dev
 ## Контентті өзгерту
 
 - Жеке ақпарат пен байланыстар: `src/data/profile.ts`
-- Жобалар: `src/data/projects.ts`. Әр жазбаға кейін description, image, technologies және URL өрістерін қосуға болады.
+- Жобалар: `src/data/projects.ts` — жарияланған 10 сайттың сілтемелері, санаттары, үш тілдегі сипаттамалары және белгілері. Карточкалар мен санат сүзгілері `src/components/ProjectsSection.tsx`, мұқабалар мен responsive стильдер `src/components/ProjectsSection.css` ішінде. Бұрынғы үш жоба `legacyProjects` тізімінде сақталған.
 - UGC жазбалары: `src/data/ugc.ts`. Видео қосылғанда 9:16 local video немесе сыртқы URL қолдануға болады.
 - Үш тілдегі мәтіндер: `src/i18n/translations.ts`
 - Стиль айнымалылары: `src/index.css`
