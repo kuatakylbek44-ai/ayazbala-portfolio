@@ -1,15 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
-import { CanvasTexture, CatmullRomCurve3, Color, ExtrudeGeometry, Matrix4, Quaternion, RepeatWrapping, Shape, SRGBColorSpace, TubeGeometry, Vector3 } from 'three'
+import { CanvasTexture, CatmullRomCurve3, Color, ExtrudeGeometry, Matrix4, Quaternion, Shape, SRGBColorSpace, TubeGeometry, Vector3 } from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Group, InstancedMesh, MeshBasicMaterial, Texture } from 'three'
 import { Character } from './Character'
+import { createSurfaceTextures } from './workspaceTextures'
 
 type Point = [number, number, number]
-const black = '#171a20'
-const silver = '#9ca2a8'
+const black = '#20242a'
+const silver = '#aab0b5'
 
-// All textures are authored locally. The only device labels are the three supplied by the owner.
+// Procedural surfaces and the owner's equipment labels need no external downloads.
 function makeTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas')
   canvas.width = width; canvas.height = height
@@ -22,20 +24,7 @@ function makeTexture(width: number, height: number, draw: (ctx: CanvasRenderingC
 
 function useWorkspaceTextures() {
   const textures = useMemo(() => {
-    const wood = makeTexture(1024, 512, ctx => {
-      ctx.fillStyle = '#766044'; ctx.fillRect(0, 0, 1024, 512)
-      for (let y = 0; y < 512; y++) {
-        const grain = Math.sin(y * .73) * 6 + Math.sin(y * .11) * 8 + Math.sin(y * 2.53) * 3
-        ctx.strokeStyle = `rgba(${grain > 0 ? '191,155,111' : '36,24,15'},${.13 + Math.abs(grain) * .006})`
-        ctx.beginPath()
-        for (let x = 0; x <= 1024; x += 8) {
-          const offset = Math.sin(x * .007 + y * .014) * 4 + Math.sin(x * .021 + y * .02) * 1.3
-          if (x === 0) ctx.moveTo(x, y + offset); else ctx.lineTo(x, y + offset)
-        }
-        ctx.stroke()
-      }
-    })
-    wood.wrapS = wood.wrapT = RepeatWrapping
+    const surfaces = createSurfaceTextures()
     const wallpaper = makeTexture(768, 768, ctx => {
       ctx.fillStyle = '#02050c'; ctx.fillRect(0, 0, 768, 768)
       const haze = ctx.createRadialGradient(395, 385, 5, 384, 410, 300)
@@ -59,31 +48,37 @@ function useWorkspaceTextures() {
       for (let i = 0; i < 9; i++) {
         ctx.beginPath(); ctx.moveTo(320 + i * 16, 470); ctx.quadraticCurveTo(300 + i * 24, 552, 286 + i * 29, 685); ctx.stroke()
       }
+      // A quiet task bar gives the screens scale without introducing unreadable UI.
+      ctx.fillStyle = 'rgba(3,8,17,.8)'; ctx.fillRect(0, 737, 768, 31)
+      ;['#55b6e9', '#a6b6d4', '#7a9de3', '#9d8fd2', '#729ea0'].forEach((color, index) => {
+        ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(320 + index * 26, 746, 12, 12, 3); ctx.fill()
+      })
     })
     const rgb = makeTexture(512, 16, ctx => {
       const glow = ctx.createLinearGradient(0, 0, 512, 0)
       ;['#5effa0', '#20ddff', '#5476ff', '#cf44ff', '#ff497b', '#ffd277', '#5effa0'].forEach((color, index) => glow.addColorStop(index / 6, color))
       ctx.fillStyle = glow; ctx.fillRect(0, 0, 512, 16)
     })
-    const labels = Object.fromEntries(['USH TANBA', 'SOTSU', 'Lenovo LOQ'].map(label => [label, makeTexture(512, 64, ctx => {
+    const labels = Object.fromEntries(['USH TANBA', 'SOTSU', 'Lenovo LOQ', 'FIFINE'].map(label => [label, makeTexture(512, 64, ctx => {
       ctx.clearRect(0, 0, 512, 64); ctx.fillStyle = '#deddda'; ctx.font = '500 39px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, 256, 47)
     })])) as Record<string, Texture>
     const mat = makeTexture(512, 256, ctx => {
-      ctx.fillStyle = '#912d3a'; ctx.fillRect(0, 0, 512, 256)
-      ctx.strokeStyle = '#35232b'; ctx.lineWidth = 46; ctx.lineCap = 'round'
+      ctx.fillStyle = '#692b36'; ctx.fillRect(0, 0, 512, 256)
+      ctx.strokeStyle = '#3d222b'; ctx.lineWidth = 46; ctx.lineCap = 'round'
       ctx.beginPath(); ctx.moveTo(90, 193); ctx.bezierCurveTo(400, 280, 490, 77, 280, 53); ctx.bezierCurveTo(90, 31, 65, 180, 413, 183); ctx.stroke()
+      ctx.strokeStyle = '#a5636b'; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.strokeRect(5, 5, 502, 246)
     })
-    return { wood, wallpaper, rgb, labels, mat }
+    return { ...surfaces, wallpaper, rgb, labels, mat }
   }, [])
-  useEffect(() => () => { [textures.wood, textures.wallpaper, textures.rgb, textures.mat, ...Object.values(textures.labels)].forEach(texture => texture.dispose()) }, [textures])
+  useEffect(() => () => { [textures.wood, textures.woodRoughness, textures.fabric, textures.grille, textures.wallpaper, textures.rgb, textures.mat, ...Object.values(textures.labels)].forEach(texture => texture.dispose()) }, [textures])
   return textures
 }
 
-function Part({ at = [0, 0, 0], size, color = black, metal = 0, radius = .015, ...props }: {
-  at?: Point; size: Point; color?: string; metal?: number; radius?: number; rotation?: Point; name?: string
+function Part({ at = [0, 0, 0], size, color = black, metal = 0, radius = .015, roughness, shadow = true, ...props }: {
+  at?: Point; size: Point; color?: string; metal?: number; radius?: number; roughness?: number; shadow?: boolean; rotation?: Point; name?: string
 }) {
-  return <RoundedBox position={at} args={size} radius={radius} smoothness={2} castShadow receiveShadow {...props}>
-    <meshStandardMaterial color={color} roughness={metal ? .43 : .72} metalness={metal} />
+  return <RoundedBox position={at} args={size} radius={Math.min(radius, ...size.map(value => value / 2))} smoothness={2} castShadow={shadow} receiveShadow {...props}>
+    <meshStandardMaterial color={color} roughness={roughness ?? (metal ? .32 : .56)} metalness={metal} />
   </RoundedBox>
 }
 
@@ -91,7 +86,7 @@ function Rod({ from, to, radius = .025, color = black }: { from: Point; to: Poin
   const start = new Vector3(...from), direction = new Vector3(...to).sub(start)
   const orientation = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), direction.clone().normalize())
   return <mesh position={start.add(direction.clone().multiplyScalar(.5))} quaternion={orientation} castShadow>
-    <cylinderGeometry args={[radius, radius, direction.length(), 10]} /><meshStandardMaterial color={color} metalness={.45} roughness={.5} />
+    <cylinderGeometry args={[radius, radius, direction.length(), 12]} /><meshStandardMaterial color={color} metalness={.65} roughness={.32} />
   </mesh>
 }
 
@@ -107,85 +102,129 @@ function Label({ texture, at, width, rotation = [0, 0, 0] }: { texture: Texture;
 
 function Keys({ laptop = false }: { laptop?: boolean }) {
   const ref = useRef<InstancedMesh>(null)
-  const count = laptop ? 70 : 75
+  const keycaps = useMemo(() => {
+    const columns = laptop ? 14 : 15
+    const pitch = laptop ? .063 : .066
+    const depth = laptop ? .05 : .066
+    const keys: { x: number; z: number; width: number; color: string }[] = []
+    for (let row = 0; row < 4; row++) {
+      for (let column = 0; column < columns; column++) {
+        keys.push({ x: (column - (columns - 1) / 2) * pitch, z: (row - 2) * depth, width: 1,
+          color: laptop ? '#262b32' : column === 0 || column === columns - 1 ? '#afbdc9' : '#e7e5df' })
+      }
+    }
+    // A real spacebar and modifier row keep the keyboard from reading as a grid of cubes.
+    ;[-6, -4.8, -3.6, 3.6, 4.8, 6].forEach(column => keys.push({ x: column * pitch, z: 2 * depth, width: 1.12, color: laptop ? '#262b32' : '#b3bdc6' }))
+    keys.push({ x: 0, z: 2 * depth, width: 5.5, color: laptop ? '#30353b' : '#e4e1d9' })
+    return keys
+  }, [laptop])
+  const geometry = useMemo(() => new RoundedBoxGeometry(laptop ? .054 : .056, laptop ? .012 : .031, laptop ? .039 : .054, 1, laptop ? .002 : .004), [laptop])
+  useEffect(() => () => geometry.dispose(), [geometry])
   useLayoutEffect(() => {
     const mesh = ref.current
     if (!mesh) return
     const matrix = new Matrix4()
-    const columns = laptop ? 14 : 15
-    for (let i = 0; i < count; i++) {
-      const x = (i % columns - (columns - 1) / 2) * (laptop ? .063 : .066)
-      const z = (Math.floor(i / columns) - 2) * (laptop ? .05 : .066)
-      mesh.setMatrixAt(i, matrix.makeTranslation(x, 0, z))
-      mesh.setColorAt(i, new Color(laptop ? '#a7adb4' : ['#eef3f4', '#ddeaf2', '#ece5f5'][i % 3]))
-    }
+    keycaps.forEach((key, index) => {
+      matrix.makeScale(key.width, 1, 1).setPosition(key.x, 0, key.z)
+      mesh.setMatrixAt(index, matrix)
+      mesh.setColorAt(index, new Color(key.color))
+    })
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  }, [count, laptop])
-  return <instancedMesh ref={ref} args={[undefined, undefined, count]} castShadow>
-    <boxGeometry args={laptop ? [.054, .012, .039] : [.056, .036, .054]} /><meshStandardMaterial roughness={.68} />
+  }, [keycaps])
+  return <instancedMesh ref={ref} args={[geometry, undefined, keycaps.length]} receiveShadow>
+    <meshStandardMaterial roughness={.42} metalness={.05} />
   </instancedMesh>
 }
 
 function Display({ width, height, texture, label }: { width: number; height: number; texture: Texture; label?: Texture }) {
   return <group>
-    <Part size={[width, height, .065]} radius={.018} />
-    <mesh position={[0, .015, .035]}><planeGeometry args={[width - .065, height - .075]} /><meshBasicMaterial map={texture} color="#d5ebff" toneMapped={false} /></mesh>
+    <Part size={[width, height, .065]} radius={.018} color="#12171d" metal={.32} roughness={.29} />
+    <Part at={[0, 0, -.038]} size={[width * .84, height * .77, .035]} radius={.016} color="#242a32" metal={.18} shadow={false} />
+    <mesh position={[0, .012, .035]}>
+      <planeGeometry args={[width - .055, height - .068]} />
+      <meshPhysicalMaterial map={texture} emissiveMap={texture} emissive="#c7ddff" emissiveIntensity={.42} color="#d3dbe8" roughness={.18} metalness={.08} clearcoat={1} clearcoatRoughness={.12} envMapIntensity={.35} />
+    </mesh>
+    <mesh position={[width / 2 - .035, -height / 2 + .017, .035]}><circleGeometry args={[.0035, 8]} /><meshBasicMaterial color="#a0d4e0" toneMapped={false} /></mesh>
     {label && <Label texture={label} at={[0, -height / 2 + .023, .039]} width={.22} />}
   </group>
 }
 
-function Laptop({ wallpaper, label }: { wallpaper: Texture; label: Texture }) {
+function Laptop({ wallpaper, label, grille }: { wallpaper: Texture; label: Texture; grille: Texture }) {
   return <group name="Lenovo-LOQ" position={[-.55, 2.01, -.17]}>
-    <Part size={[1.13, .055, .78]} color="#858d96" metal={.4} />
+    <Part size={[1.13, .055, .78]} color="#7a848e" metal={.55} roughness={.29} radius={.021} />
+    <Part at={[0, .029, -.05]} size={[.97, .006, .295]} color="#343b43" radius={.003} shadow={false} />
     <group position={[0, .037, -.05]}><Keys laptop /></group>
-    <Part at={[0, .031, .26]} size={[.32, .008, .16]} color="#a1a7ad" metal={.3} radius={.003} />
+    <Part at={[0, .031, .26]} size={[.33, .004, .17]} color="#626d78" metal={.3} radius={.004} shadow={false} />
+    <Part at={[0, .034, .26]} size={[.316, .002, .156]} color="#929ba3" metal={.4} radius={.004} shadow={false} />
+    <mesh position={[0, .029, -.275]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[.86, .04]} /><meshStandardMaterial map={grille} color="#626970" roughness={.7} /></mesh>
     <group position={[0, .46, -.36]} rotation={[-.12, 0, 0]}>
       <Display width={1.12} height={.8} texture={wallpaper} />
       <Label texture={label} at={[0, -.365, .039]} width={.34} />
       <Label texture={label} at={[.24, .24, -.039]} width={.4} rotation={[0, Math.PI, 0]} />
     </group>
-    <mesh position={[0, .034, -.36]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.018, .018, 1.03, 10]} /><meshStandardMaterial color="#b3b8bb" metalness={.6} /></mesh>
+    <mesh position={[0, .034, -.36]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[.018, .018, 1.03, 12]} /><meshStandardMaterial color="#abb4bb" metalness={.65} roughness={.27} /></mesh>
+    {[-.22, -.08].map(z => <Part key={z} at={[.568, 0, z]} size={[.003, .016, .065]} color="#111820" radius={.001} shadow={false} />)}
   </group>
 }
 
 function Fan({ at, rgb, animated }: { at: Point; rgb: Texture; animated: boolean }) {
   const rotor = useRef<Group>(null)
   const halo = useRef<Group>(null)
+  const blades = useRef<InstancedMesh>(null)
+  const geometry = useMemo(() => {
+    const blade = new Shape()
+    blade.moveTo(.038, -.021); blade.bezierCurveTo(.095, -.056, .172, -.047, .185, .01)
+    blade.quadraticCurveTo(.125, .065, .062, .041); blade.lineTo(.038, -.021)
+    return new ExtrudeGeometry(blade, { depth: .007, bevelEnabled: false, curveSegments: 5, steps: 1 })
+  }, [])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  useLayoutEffect(() => {
+    if (!blades.current) return
+    const matrix = new Matrix4()
+    for (let i = 0; i < 7; i++) blades.current.setMatrixAt(i, matrix.makeRotationZ(i * Math.PI * 2 / 7))
+    blades.current.instanceMatrix.needsUpdate = true
+  }, [])
   useFrame((_, delta) => {
     if (!animated) return
     if (rotor.current) rotor.current.rotation.z -= Math.min(delta, .05) * 2.6
     if (halo.current) halo.current.rotation.z += Math.min(delta, .05) * .22
   })
-  return <group position={at}>
+  return <group position={at} scale={.84}>
     <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.214, .214, .025, 32]} /><meshStandardMaterial color="#080a10" /></mesh>
     <group position={[0, 0, .017]}>
-      <group ref={halo}><mesh><torusGeometry args={[.195, .018, 8, 48]} /><meshBasicMaterial map={rgb} toneMapped={false} /></mesh></group>
-      <group ref={rotor}>{Array.from({ length: 7 }, (_, i) => <mesh key={i} rotation={[0, 0, i * Math.PI * 2 / 7]} position={[0, 0, -.009]}>
-        <mesh position={[.098, 0, 0]} rotation={[0, 0, .65]}><boxGeometry args={[.15, .055, .008]} /><meshStandardMaterial color="#434853" metalness={.3} roughness={.5} /></mesh>
-      </mesh>)}</group>
-      <mesh><circleGeometry args={[.057, 20]} /><meshStandardMaterial color="#252831" metalness={.4} /></mesh>
+      <group ref={halo}><mesh><torusGeometry args={[.195, .011, 8, 48]} /><meshBasicMaterial map={rgb} color="#adbac9" toneMapped={false} /></mesh></group>
+      <group ref={rotor} position={[0, 0, -.009]}><instancedMesh ref={blades} args={[geometry, undefined, 7]}><meshStandardMaterial color="#323b46" metalness={.35} roughness={.33} /></instancedMesh></group>
+      <mesh position={[0, 0, .005]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.046, .049, .018, 20]} /><meshStandardMaterial color="#303945" metalness={.5} roughness={.3} /></mesh>
     </group>
   </group>
 }
 
 function Computer({ rgb, animated }: { rgb: Texture; animated: boolean }) {
   return <group name="unbranded-RGB-computer" position={[1.6, .66, .04]}>
-    <Part size={[.58, 1.22, .93]} radius={.035} />
-    <Part at={[0, 0, .472]} size={[.53, 1.15, .012]} color="#080b12" radius={.015} />
+    <Part at={[-.273, 0, 0]} size={[.035, 1.22, .93]} radius={.012} metal={.55} />
+    <Part at={[0, 0, -.445]} size={[.58, 1.22, .035]} radius={.012} metal={.55} />
+    {[-.59, .59].map(y => <Part key={y} at={[0, y, 0]} size={[.58, .04, .93]} radius={.012} metal={.55} />)}
+    <Part at={[0, 0, .452]} size={[.58, 1.18, .035]} color="#0f151d" radius={.014} metal={.35} />
     {[-.37, .0, .37].map(y => <Fan key={y} at={[0, y, .49]} rgb={rgb} animated={animated} />)}
-    <mesh position={[-.296, .03, -.04]} rotation={[0, -Math.PI / 2, 0]}><planeGeometry args={[.79, 1.04]} /><meshPhysicalMaterial color="#46556c" transparent opacity={.3} roughness={.12} metalness={.1} depthWrite={false} /></mesh>
-    <mesh position={[-.26, .25, -.14]} rotation={[0, -Math.PI / 2, 0]}><torusGeometry args={[.14, .014, 6, 32]} /><meshBasicMaterial map={rgb} /></mesh>
-    <Part at={[-.2, -.2, -.03]} size={[.06, .07, .65]} color="#505762" metal={.5} />
+    <Part at={[-.22, .08, -.045]} size={[.018, .86, .68]} color="#151c24" metal={.25} shadow={false} />
+    <Part at={[0, -.26, -.02]} size={[.42, .11, .62]} color="#303945" metal={.7} roughness={.27} shadow={false} />
+    <Part at={[0, -.47, 0]} size={[.49, .19, .79]} color="#181e27" metal={.3} shadow={false} />
+    <mesh position={[.222, -.233, -.02]} rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[.5, .013]} /><meshBasicMaterial color="#8cb7d6" toneMapped={false} /></mesh>
+    <mesh position={[.01, .23, -.16]} rotation={[0, Math.PI / 2, 0]}><torusGeometry args={[.12, .012, 6, 32]} /><meshBasicMaterial map={rgb} color="#acb4c4" /></mesh>
+    <mesh position={[.294, 0, -.015]} rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[.855, 1.125]} /><meshPhysicalMaterial color="#76889b" transparent opacity={.22} roughness={.12} metalness={.1} clearcoat={1} envMapIntensity={.6} depthWrite={false} /></mesh>
+    {[-.525, .525].map(y => <Part key={y} at={[.297, y, -.015]} size={[.009, .014, .84]} color="#39434f" metal={.7} shadow={false} />)}
     <mesh position={[.16, .617, .3]}><sphereGeometry args={[.012, 8, 6]} /><meshBasicMaterial color="#9bddff" /></mesh>
     {[-.2, .2].map(x => <Part key={x} at={[x, -.637, .28]} size={[.07, .055, .48]} />)}
   </group>
 }
 
-function Chair() {
+function Chair({ fabric }: { fabric: Texture }) {
   return <group name="unbranded-chair" position={[-1.65, 0, 1.16]} rotation={[0, Math.PI - .2, 0]}>
-    <Part at={[0, .83, 0]} size={[.99, .15, .91]} color="#454945" radius={.07} />
-    <Part at={[0, 1.25, -.44]} size={[.95, .83, .12]} color="#454945" radius={.06} rotation={[-.08, 0, 0]} />
+    <Part at={[0, .75, 0]} size={[.94, .06, .84]} color="#2c302d" metal={.3} radius={.025} />
+    <RoundedBox position={[0, .845, 0]} args={[.99, .15, .91]} radius={.07} smoothness={3} castShadow receiveShadow><meshStandardMaterial map={fabric} bumpMap={fabric} bumpScale={.0015} roughness={.94} /></RoundedBox>
+    <RoundedBox position={[0, 1.25, -.44]} rotation={[-.08, 0, 0]} args={[.95, .83, .145]} radius={.066} smoothness={3} castShadow receiveShadow><meshStandardMaterial map={fabric} bumpMap={fabric} bumpScale={.0015} roughness={.94} /></RoundedBox>
+    <Cable points={[[-.37, .91, -.496], [-.4, 1.21, -.518], [-.37, 1.58, -.55], [0, 1.61, -.552], [.37, 1.58, -.55], [.4, 1.21, -.518], [.37, .91, -.496]]} color="#777c72" radius={.003} />
     {[-.41, .41].map(x => <group key={x}>
       <Rod from={[x, .83, .33]} to={[x, .08, .4]} radius={.033} color="#9d9da0" />
       <Rod from={[x, .84, -.36]} to={[x, .08, -.45]} radius={.033} color="#9d9da0" />
@@ -194,7 +233,7 @@ function Chair() {
   </group>
 }
 
-function DeskTop({ texture }: { texture: Texture }) {
+function DeskTop({ texture, roughness }: { texture: Texture; roughness: Texture }) {
   const geometry = useMemo(() => {
     const shape = new Shape()
     shape.moveTo(-2.22, -.86); shape.lineTo(2.22, -.86); shape.quadraticCurveTo(2.3, -.86, 2.3, -.78)
@@ -214,9 +253,36 @@ function DeskTop({ texture }: { texture: Texture }) {
   useEffect(() => () => geometry.dispose(), [geometry])
   // Local shape Y is the front/back axis; extrusion points down from the top surface.
   return <mesh name="USH-TANBA-desk" geometry={geometry} rotation={[Math.PI / 2, 0, 0]} position={[0, 1.75, 0]} castShadow receiveShadow>
-    <meshStandardMaterial map={texture} roughness={.62} />
-    <meshStandardMaterial color="#42382e" map={texture} roughness={.72} />
+    <meshPhysicalMaterial attach="material-0" map={texture} roughnessMap={roughness} roughness={.73} bumpMap={roughness} bumpScale={.003} clearcoat={.23} clearcoatRoughness={.42} />
+    <meshStandardMaterial attach="material-1" color="#634731" roughness={.4} />
   </mesh>
+}
+
+function Microphone({ grille, label }: { grille: Texture; label: Texture }) {
+  return <group name="FIFINE-microphone-on-boom">
+    <Part at={[2.12, 1.725, .65]} size={[.16, .12, .13]} radius={.016} metal={.5} />
+    <Rod from={[2.12, 1.77, .65]} to={[2.12, 1.93, .65]} radius={.033} />
+    {[-.023, .023].map(offset => <group key={offset}>
+      <Rod from={[2.12 + offset, 1.87, .65]} to={[2.03 + offset, 2.43, .66]} radius={.012} />
+      <Rod from={[2.03 + offset, 2.43, .66]} to={[1.36 + offset, 2.29, .72]} radius={.012} />
+    </group>)}
+    {[[2.12, 1.89, .65], [2.03, 2.43, .66], [1.36, 2.29, .72]].map((point, index) => <mesh key={index} position={point as Point} rotation={[Math.PI / 2, 0, 0]}>
+      <cylinderGeometry args={[.035, .035, .065, 16]} /><meshStandardMaterial color="#39414b" metalness={.65} roughness={.3} />
+    </mesh>)}
+    <Rod from={[1.36, 2.29, .72]} to={[1.375, 2.334, .75]} radius={.018} />
+    <Cable points={[[2.12, 1.69, .67], [2.16, 2.02, .68], [2.07, 2.46, .69], [1.64, 2.4, .75], [1.33, 2.28, .77], [1.27, 2.03, .78]]} radius={.006} />
+    <group position={[1.32, 2.12, .75]} rotation={[0, -.2, -.25]}>
+      <Rod from={[-.117, .05, 0]} to={[-.117, .22, 0]} radius={.012} />
+      <Rod from={[.117, .05, 0]} to={[.117, .22, 0]} radius={.012} />
+      <Rod from={[-.117, .22, 0]} to={[.117, .22, 0]} radius={.012} />
+      <mesh position={[0, -.045, 0]} castShadow><cylinderGeometry args={[.081, .073, .19, 24]} /><meshStandardMaterial color="#222832" roughness={.38} metalness={.45} /></mesh>
+      <mesh position={[0, .105, 0]} castShadow><cylinderGeometry args={[.079, .081, .115, 24]} /><meshStandardMaterial map={grille} bumpMap={grille} bumpScale={.0012} color="#b3bdc8" metalness={.65} roughness={.5} /></mesh>
+      <mesh position={[0, .162, 0]} scale={[1, .42, 1]}><sphereGeometry args={[.079, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial map={grille} color="#b3bdc8" metalness={.65} roughness={.5} /></mesh>
+      <mesh position={[0, .047, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[.081, .004, 6, 24]} /><meshStandardMaterial color="#697580" metalness={.75} roughness={.3} /></mesh>
+      <Label texture={label} at={[0, -.044, .079]} width={.125} />
+      <mesh position={[0, -.092, .076]}><circleGeometry args={[.004, 8]} /><meshBasicMaterial color="#8bb9c7" toneMapped={false} /></mesh>
+    </group>
+  </group>
 }
 
 function Lamp() {
@@ -229,9 +295,9 @@ function Lamp() {
       <mesh position={[x * 1.05, 2.6, -.64]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.06, .06, .08, 12]} /><meshStandardMaterial color="#282a2d" /></mesh>
     </group>)}
     <Part at={[0, 3.48, -.64]} size={[3.36, .075, .075]} />
-    <mesh position={[0, 3.458, -.591]}><boxGeometry args={[3.18, .035, .009]} /><meshStandardMaterial color="#fffcec" emissive="#fff9dc" emissiveIntensity={3} toneMapped={false} /></mesh>
-    <pointLight position={[0, 3.22, -.24]} intensity={2.3} distance={4} color="#fff1d9" />
-    <Part at={[1.66, 3.11, -.63]} size={[.06, .66, .012]} color="#54a940" radius={.005} />
+    <mesh position={[0, 3.448, -.622]}><boxGeometry args={[3.18, .009, .042]} /><meshStandardMaterial color="#fff2d6" emissive="#ffe3ba" emissiveIntensity={2} toneMapped={false} /></mesh>
+    <pointLight position={[0, 3.22, -.24]} intensity={1.5} distance={4} color="#ffe5c5" />
+    <Part at={[1.66, 3.11, -.63]} size={[.06, .66, .012]} color="#4b6244" radius={.005} />
     <group position={[.08, 3.6, -.62]} rotation={[0, -.25, .06]}>
       <mesh scale={[.24, .13, .11]} castShadow><sphereGeometry args={[1, 16, 12]} /><meshStandardMaterial color="#8c7855" roughness={1} /></mesh>
       <mesh position={[-.19, .08, .025]} scale={[.11, .13, .1]} castShadow><sphereGeometry args={[1, 16, 12]} /><meshStandardMaterial color="#958060" roughness={1} /></mesh>
@@ -243,7 +309,7 @@ function Lamp() {
 }
 
 export function Workspace({ animated, reducedMotion, mobile = false }: { animated: boolean; reducedMotion: boolean; mobile?: boolean }) {
-  const { wood, wallpaper, rgb, labels, mat } = useWorkspaceTextures()
+  const { wood, woodRoughness, fabric, grille, wallpaper, rgb, labels, mat } = useWorkspaceTextures()
   const glow = useRef<MeshBasicMaterial>(null)
   const elapsed = useRef(0)
   const { invalidate } = useThree()
@@ -260,11 +326,11 @@ export function Workspace({ animated, reducedMotion, mobile = false }: { animate
     if (glow.current) glow.current.color.setHSL(.54 + Math.sin(elapsed.current * .32) * .13, .6, .67)
   })
   return <group name="photo-inspired-workspace" position={[-.3, -1.65, 0]}>
-    <group name="wood-floor">
-      <RoundedBox args={[6.55, .11, 3.7]} radius={.12} smoothness={3} position={[.45, -.075, .15]} receiveShadow><meshStandardMaterial map={wood} color="#7b6957" roughness={.87} /></RoundedBox>
-      {Array.from({ length: 9 }, (_, i) => <mesh key={i} position={[.45, -.013, -1.43 + i * .38]}><boxGeometry args={[6.33, .002, .008]} /><meshStandardMaterial color="#41392e" /></mesh>)}
+    <group name="graphite-studio-plinth">
+      <RoundedBox args={[6.55, .12, 3.7]} radius={.045} smoothness={3} position={[.45, -.08, .15]} receiveShadow><meshStandardMaterial color="#343941" roughness={.78} metalness={.08} /></RoundedBox>
+      <Part at={[.45, -.148, .15]} size={[6.43, .035, 3.58]} radius={.017} color="#151b23" metal={.32} shadow={false} />
     </group>
-    <DeskTop texture={wood} />
+    <DeskTop texture={wood} roughness={woodRoughness} />
     <Label texture={labels['USH TANBA']} at={[1.49, 1.685, .943]} width={.6} />
     {[-2.06, 2.06].map(x => <group key={x}>
       {[-.65, .7].map(z => <Part key={z} at={[x, .83, z]} size={[.075, 1.63, .075]} metal={.4} />)}
@@ -273,12 +339,13 @@ export function Workspace({ animated, reducedMotion, mobile = false }: { animate
     </group>)}
     <Part at={[0, 1.54, -.64]} size={[4.18, .08, .07]} metal={.4} />
     <Part at={[-1.03, 1.97, -.18]} size={[2.43, .058, .92]} radius={.018} />
+    <mesh position={[-1.03, 1.944, .255]}><boxGeometry args={[2.19, .009, .01]} /><meshBasicMaterial color="#e8bd8f" toneMapped={false} /></mesh>
     {[-2.12, .05].map(x => <Part key={x} at={[x, 1.86, -.18]} size={[.033, .22, .84]} rotation={[0, 0, -.16]} />)}
     <group name="SOTSU-portrait-monitor" position={[-1.75, 2.56, -.25]} rotation={[0, .09, -.055]}>
       <Display width={.68} height={1.13} texture={wallpaper} label={labels.SOTSU} />
       <Rod from={[0, -.53, -.025]} to={[.05, -.6, -.21]} radius={.016} />
     </group>
-    <Laptop wallpaper={wallpaper} label={labels['Lenovo LOQ']} />
+    <Laptop wallpaper={wallpaper} label={labels['Lenovo LOQ']} grille={grille} />
     <group name="unbranded-landscape-monitor" position={[1.14, 2.56, -.48]} rotation={[0, -.08, 0]}>
       <Display width={1.86} height={1.08} texture={wallpaper} />
       <Part at={[0, -.55, .002]} size={[1.82, .035, .072]} color={silver} metal={.65} radius={.005} />
@@ -294,14 +361,19 @@ export function Workspace({ animated, reducedMotion, mobile = false }: { animate
       </group>
     </group>
     <group name="white-keyboard" position={[-.24, 1.803, .37]} rotation={[0, .015, 0]}>
-      <Part size={[1.06, .045, .4]} color="#91969c" metal={.2} />
-      <mesh position={[0, -.002, 0]}><boxGeometry args={[1.067, .009, .405]} /><meshBasicMaterial ref={glow} color="#89d5ed" toneMapped={false} /></mesh>
+      <Part size={[1.06, .045, .4]} color="#77848e" metal={.65} roughness={.29} />
+      <Part at={[0, .025, 0]} size={[1.015, .008, .363]} color="#303943" radius={.004} shadow={false} />
+      <mesh position={[0, -.016, .199]}><boxGeometry args={[1.0, .004, .004]} /><meshBasicMaterial ref={glow} color="#89c4d8" toneMapped={false} /></mesh>
       <group position={[0, .036, 0]}><Keys /></group>
     </group>
+    <Part at={[1.27, 1.768, .41]} size={[1.59, .008, .69]} color="#28242a" radius={.003} shadow={false} />
     <mesh position={[1.27, 1.772, .41]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[1.57, .67]} /><meshStandardMaterial map={mat} roughness={.97} /></mesh>
     <group name="white-mouse" position={[1.26, 1.814, .4]} rotation={[0, -.1, 0]}>
-      <mesh scale={[.098, .051, .155]} castShadow><sphereGeometry args={[1, 24, 16]} /><meshStandardMaterial color="#e6e7e5" roughness={.5} /></mesh>
+      <Part at={[0, -.032, 0]} size={[.155, .016, .25]} color="#454b51" radius={.008} shadow={false} />
+      <mesh scale={[.098, .051, .155]} castShadow><sphereGeometry args={[1, 24, 16]} /><meshPhysicalMaterial color="#d8dcdb" roughness={.3} clearcoat={.45} clearcoatRoughness={.27} /></mesh>
       <Part at={[0, .046, -.035]} size={[.018, .009, .045]} color="#303138" radius={.004} />
+      <Cable points={[[0, .024, -.133], [0, .041, -.088], [0, .05, -.035], [0, .05, .005]]} color="#8b9396" radius={.0015} />
+      <Part at={[-.094, .005, .003]} size={[.005, .009, .045]} color="#8f999e" radius={.002} shadow={false} />
     </group>
     <group name="black-bottle" position={[-2.12, 1.76, .26]}>
       <mesh position={[0, .24, 0]} castShadow><cylinderGeometry args={[.065, .09, .42, 20]} /><meshStandardMaterial color="#121719" metalness={.38} roughness={.32} /></mesh>
@@ -314,8 +386,9 @@ export function Workspace({ animated, reducedMotion, mobile = false }: { animate
       <mesh position={[0, .205, .058]}><circleGeometry args={[.047, 20]} /><meshStandardMaterial color="#060d13" roughness={.2} /></mesh>
     </group>
     <Lamp />
+    <Microphone grille={grille} label={labels.FIFINE} />
     <Computer rgb={rgb} animated={animated} />
-    <Chair />
+    <Chair fabric={fabric} />
     <group name="unbranded-floor-heater" position={[-.21, .33, -.31]}>
       <Part size={[.47, .59, .29]} color="#d8d3c3" radius={.045} />
       <mesh position={[0, -.04, .151]}><circleGeometry args={[.171, 24]} /><meshStandardMaterial color="#928d7e" /></mesh>

@@ -15,7 +15,7 @@ import { UGCPortfolio } from './components/UGCPortfolio'
 import { translations } from './i18n/translations'
 import type { Language } from './i18n/translations'
 
-const HeroScene = lazy(() => import('./components/HeroScene').then(module => ({ default: module.HeroScene })))
+const HeroScene = lazy(() => import('./components/HeroShowcase').then(module => ({ default: module.HeroShowcase })))
 const socialPlatforms: { platform: SocialPlatform; label: string }[] = [
   { platform: 'instagram', label: 'Instagram' },
   { platform: 'tiktok', label: 'TikTok' },
@@ -106,7 +106,7 @@ function SocialLinks({ className }: { className: string }) {
 
 function ScenePlaceholder({ label, loading = false }: { label: string; loading?: boolean }) {
   return <div className={`scene-shell ${loading ? 'scene-loading' : 'scene-placeholder'}`} role="img" aria-label={label} aria-busy={loading}>
-    <img className="scene-preview" src={`${import.meta.env.BASE_URL}images/workspace-preview.png`} alt="" width={1200} height={1000} />
+    <img className="scene-preview" src={`${import.meta.env.BASE_URL}images/workspace-studio.webp`} alt="" width={1448} height={1086} />
 
     <div className="scene-tag"><span /> {label}</div>
   </div>

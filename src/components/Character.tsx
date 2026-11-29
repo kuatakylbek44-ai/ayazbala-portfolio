@@ -12,7 +12,7 @@ const skin = '#c4a087'
 const shirt = '#141619'
 const trousers = '#1b1d21'
 
-function surfaceTexture(kind: 'skin' | 'fabric') {
+function surfaceTexture(kind: 'skin' | 'fabric' | 'cloth-roughness' | 'skin-roughness') {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 128
   const context = canvas.getContext('2d')!
@@ -20,9 +20,14 @@ function surfaceTexture(kind: 'skin' | 'fabric') {
   for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
     const random = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453
     const noise = random - Math.floor(random)
-    const grain = kind === 'fabric'
-      ? 126 + Math.sin(x * Math.PI) * 11 + (x % 3 === 0 ? 9 : -4) + (y % 3 === 0 ? 8 : -4) + noise * 15
-      : 134 + (noise - .5) * 32
+    // Fine interlaced threads and pores; roughness has a separate, high-value map
+    // so the cloth keeps a matte surface instead of looking like shiny rubber.
+    const warp = Math.cos(x * Math.PI / 2) * 9
+    const weft = Math.cos(y * Math.PI / 2 + (Math.floor(x / 2) % 2) * Math.PI) * 7
+    const grain = kind === 'fabric' ? 128 + warp + weft + (noise - .5) * 9
+      : kind === 'cloth-roughness' ? 238 + (noise - .5) * 16
+      : kind === 'skin-roughness' ? 213 + (noise - .5) * 22
+      : 134 + (noise - .5) * 27
     const offset = (y * 128 + x) * 4
     data.data[offset] = data.data[offset + 1] = data.data[offset + 2] = grain
     data.data[offset + 3] = 255
@@ -30,7 +35,9 @@ function surfaceTexture(kind: 'skin' | 'fabric') {
   context.putImageData(data, 0, 0)
   const texture = new CanvasTexture(canvas)
   texture.wrapS = texture.wrapT = RepeatWrapping
-  texture.repeat.set(kind === 'skin' ? 7 : 4, kind === 'skin' ? 7 : 6)
+  const skinSurface = kind.startsWith('skin')
+  texture.repeat.set(skinSurface ? 7 : 5, skinSurface ? 7 : 8)
+  texture.anisotropy = 4
   return texture
 }
 
@@ -39,19 +46,21 @@ function useMaterials() {
   const materials = useMemo(() => {
     const pores = surfaceTexture('skin')
     const weave = surfaceTexture('fabric')
+    const clothRoughness = surfaceTexture('cloth-roughness')
+    const skinRoughness = surfaceTexture('skin-roughness')
     const skinMap = source.clone()
     skinMap.colorSpace = SRGBColorSpace
     skinMap.offset.set(.34, .015)
     skinMap.repeat.set(.32, .145)
     skinMap.needsUpdate = true
-    const skinMaterial = new MeshPhysicalMaterial({ color: '#fff4e9', map: skinMap, roughness: .69, bumpMap: pores, bumpScale: .0012, specularIntensity: .3, clearcoat: .025, clearcoatRoughness: .65 })
-    const shirtMaterial = new MeshStandardMaterial({ color: shirt, roughness: .94, bumpMap: weave, bumpScale: .0016 })
-    const trouserMaterial = new MeshStandardMaterial({ color: trousers, roughness: .9, bumpMap: weave, bumpScale: .0017 })
-    const shoeMaterial = new MeshStandardMaterial({ color: '#16191c', roughness: .48, bumpMap: weave, bumpScale: .0005 })
-    return { pores, weave, skinMap, skin: skinMaterial, shirt: shirtMaterial, trousers: trouserMaterial, shoe: shoeMaterial }
+    const skinMaterial = new MeshPhysicalMaterial({ color: '#f6efea', map: skinMap, roughness: .83, roughnessMap: skinRoughness, bumpMap: pores, bumpScale: .0007, specularIntensity: .24, clearcoat: 0, envMapIntensity: .55 })
+    const shirtMaterial = new MeshPhysicalMaterial({ color: shirt, roughness: .94, roughnessMap: clothRoughness, bumpMap: weave, bumpScale: .001, sheen: .28, sheenColor: '#484d59', sheenRoughness: .88, envMapIntensity: .45 })
+    const trouserMaterial = new MeshPhysicalMaterial({ color: trousers, roughness: .93, roughnessMap: clothRoughness, bumpMap: weave, bumpScale: .0012, sheen: .17, sheenColor: '#414650', sheenRoughness: .92, envMapIntensity: .4 })
+    const shoeMaterial = new MeshStandardMaterial({ color: '#16191c', roughness: .56, bumpMap: weave, bumpScale: .00035, envMapIntensity: .65 })
+    return { pores, weave, clothRoughness, skinRoughness, skinMap, skin: skinMaterial, shirt: shirtMaterial, trousers: trouserMaterial, shoe: shoeMaterial }
   }, [source])
   useEffect(() => () => {
-    materials.pores.dispose(); materials.weave.dispose(); materials.skinMap.dispose()
+    materials.pores.dispose(); materials.weave.dispose(); materials.clothRoughness.dispose(); materials.skinRoughness.dispose(); materials.skinMap.dispose()
     materials.skin.dispose(); materials.shirt.dispose(); materials.trousers.dispose(); materials.shoe.dispose()
   }, [materials])
   return materials
@@ -65,9 +74,9 @@ function Surface({ sections, color, facial = false, map, fabric, material: suppl
   const geometry = useMemo(() => createBodyGeometry(sections, facial, facial ? 80 : 32, fabric), [sections, facial, fabric])
   useEffect(() => () => geometry.dispose(), [geometry])
   const material = suppliedMaterial ?? (fabric ? materials?.[fabric] : color === skin ? materials?.skin : undefined)
-  return <mesh geometry={geometry} material={material} castShadow receiveShadow={!facial && color !== skin} {...props}>
+  return <mesh geometry={geometry} material={material} castShadow receiveShadow {...props}>
     {!material && (facial
-      ? <meshPhysicalMaterial color={color} map={map} roughness={.67} bumpMap={materials?.pores} bumpScale={.0012} specularIntensity={.35} clearcoat={.035} clearcoatRoughness={.55} />
+      ? <meshPhysicalMaterial color={color} map={map} roughness={.79} roughnessMap={materials?.skinRoughness} bumpMap={materials?.pores} bumpScale={.00065} specularIntensity={.26} envMapIntensity={.6} />
       : <meshStandardMaterial color={color} map={map} roughness={.86} />)}
   </mesh>
 }
@@ -199,7 +208,7 @@ function Head({ reducedMotion }: { reducedMotion: boolean }) {
       <Curve name={`ear-antihelix-${side}`} points={[[side * .233, -.087, -.042], [side * .227, -.067, -.037], [side * .233, -.04, -.042]]} radius={.003} color={skin} />
     </group>)}
     <mesh name="side-swept-brown-hair" geometry={hair} castShadow>
-      <meshStandardMaterial map={hairMap} color="#ddd0c2" roughness={.86} bumpMap={hairMap} bumpScale={.0018} />
+      <meshPhysicalMaterial map={hairMap} color="#b8a99a" roughness={.78} bumpMap={hairMap} bumpScale={.0022} sheen={.22} sheenColor="#796250" sheenRoughness={.65} specularIntensity={.2} envMapIntensity={.55} />
     </mesh>
   </group>
 }
@@ -273,7 +282,7 @@ function CrossedArm({ points, radii, name }: { points: Point[]; radii: number[];
   const materials = useContext(Materials)
   const geometry = useMemo(() => createArmGeometry(points, radii, radii[0] < .025 ? 14 : 48, radii[0] < .025 ? 10 : 24), [points, radii])
   useEffect(() => () => geometry.dispose(), [geometry])
-  return <mesh name={name} geometry={geometry} material={materials?.skin} castShadow />
+  return <mesh name={name} geometry={geometry} material={materials?.skin} castShadow receiveShadow />
 }
 
 export function Character({ reducedMotion = false, ...props }: ThreeElements['group'] & { reducedMotion?: boolean }) {
@@ -281,8 +290,9 @@ export function Character({ reducedMotion = false, ...props }: ThreeElements['gr
   return <Materials.Provider value={materials}><group name="photo-inspired-standing-character" {...props}>
     <Surface name="tailored-trouser-waist" sections={hips} color={trousers} fabric="trousers" />
     {([-1, 1] as const).map(side => <group key={`leg-${side}`}>
-      <Limb name={`trouser-leg-${side}`} from={[side * .177, 1.665, .012]} to={[side * .218, .203, .014]} radii={[.164, .17, .153, .133, .135, .13, .12]} depth={.91} color={trousers} fabric="trousers" />
+      <Limb name={`trouser-leg-${side}`} from={[side * .177, 1.665, .012]} to={[side * .218, .203, .014]} radii={[.164, .162, .151, .134, .119, .128, .117, .105, .103]} depth={.94} color={trousers} fabric="trousers" />
       <Curve points={[[side * .319, 1.4, .042], [side * .327, .91, .018], [side * .347, .28, .016]]} radius={.0023} color="#292a2d" />
+      <Curve name={`slanted-pocket-seam-${side}`} points={[[side * .214, 1.67, .123], [side * .269, 1.57, .124], [side * .286, 1.46, .106]]} radius={.0023} color="#2d2f34" />
       <group position={[side * .218, 0, .06]} rotation={[0, side * -.11, 0]}>
         <Surface name={`cream-sneaker-sole-${side}`} color="#c6bea8" sections={[[.009, .106, .244, .111, .04], [.032, .126, .253, .132, .04], [.063, .12, .242, .126, .04]]} />
         <Surface name={`black-leather-sneaker-${side}`} color="#191b1d" material={materials.shoe} sections={[[.057, .119, .235, .119, .038], [.105, .116, .212, .117, .031], [.157, .091, .154, .104, .009], [.204, .072, .075, .074, -.012]]} />
@@ -298,6 +308,7 @@ export function Character({ reducedMotion = false, ...props }: ThreeElements['gr
     <Lanyard />
     {([-1, 1] as const).map(side => <group key={`arm-${side}`}>
       <Limb name={`short-sleeve-${side}`} from={[side * .313, 2.683, -.005]} to={[side * .425, 2.34, .083]} radii={[.031, .11, .145, .135, .123]} depth={.95} color={shirt} fabric="shirt" />
+      <Curve name={`sleeve-stitch-${side}`} points={[[side * .331, 2.345, .126], [side * .407, 2.33, .198], [side * .481, 2.349, .17], [side * .535, 2.365, .102]]} radius={.0028} color="#292c32" />
     </group>)}
     <CrossedArm name="continuous-crossed-left-arm" points={[[-.373, 2.55, .006], [-.429, 2.345, .085], [-.45, 2.13, .172], [-.386, 2.125, .241], [-.117, 2.254, .377], [.306, 2.344, .357]]} radii={[.055, .103, .081, .09, .077, .051]} />
     <CrossedArm name="continuous-crossed-right-arm" points={[[.373, 2.55, .006], [.429, 2.345, .085], [.451, 2.132, .172], [.391, 2.104, .247], [.086, 2.163, .389], [-.315, 2.19, .371]]} radii={[.055, .103, .082, .09, .078, .052]} />

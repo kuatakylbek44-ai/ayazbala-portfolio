@@ -66,9 +66,12 @@ export function createBodyGeometry(sections: BodySection[], facial = false, segm
         // Low amplitude folds keep the silhouette tailored instead of a smooth plastic tube.
         const normalizedY = (y - minY) / height
         const folds = fabric === 'shirt'
-          ? .003 * Math.sin(angle * 5 + normalizedY * 17) * (1 - normalizedY) ** 2
-            + .0045 * Math.sin(normalizedY * 39 + angle * 1.8) * Math.exp(-(((normalizedY - .15) / .2) ** 2))
-          : .004 * Math.sin(angle * 6 + normalizedY * 22) * Math.sin(normalizedY * Math.PI) ** 2
+          ? .0035 * Math.sin(angle * 5 + normalizedY * 17) * (1 - normalizedY) ** 2
+            + .0055 * Math.sin(normalizedY * 36 + angle * 1.8) * Math.exp(-(((normalizedY - .15) / .2) ** 2))
+            + .003 * Math.sin(normalizedY * 25 - Math.abs(angle) * 3) * Math.abs(Math.sin(angle)) ** 4
+          : .002 * Math.sin(angle * 5 + normalizedY * 13) * Math.sin(normalizedY * Math.PI) ** 2
+            + .004 * Math.sin(normalizedY * 65 + angle * 2.3) * Math.exp(-(((normalizedY - .52) / .13) ** 2))
+            + .005 * Math.sin(normalizedY * 84 - angle * 1.5) * Math.exp(-(((normalizedY - .94) / .09) ** 2))
         x += Math.sin(angle) * folds
         z += cosine * folds
       }
@@ -166,13 +169,15 @@ export function createHairGeometry() {
       const front = Math.cos(angle)
       const fringe = -.085 + .244 * ((front + 1) / 2) ** 1.3
         - .035 * Math.sin(angle) * Math.max(0, front)
+        + .0025 * Math.sin(angle * 23) * Math.max(0, front)
       const y = fringe + (.312 - fringe) * t
       const crown = Math.sqrt(Math.max(.000001, 1 - ((y - .029) / .283) ** 2))
-      const wave = .003 * Math.sin(angle * 17 + t * 9) * Math.sin(t * Math.PI)
+      const wave = (.003 * Math.sin(angle * 17 + t * 9)
+        + .0012 * Math.sin(angle * 37 - t * 15)) * Math.sin(t * Math.PI)
       positions.push(
-        Math.sin(angle) * (.252 * crown + wave) - .016 * t ** 2,
+        Math.sin(angle) * (.244 * crown + wave) - .016 * t ** 2,
         y,
-        front * (.239 * crown + wave) - .017,
+        front * (.231 * crown + wave) - .017,
       )
       uv.push(side / segments, t)
       if (ring < rings && side < segments) {
