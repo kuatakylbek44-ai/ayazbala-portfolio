@@ -1,0 +1,20 @@
+AYAZBALA — GitHub Pages жариялау
+
+1. GitHub-та жаңа PUBLIC repository ашыңыз: ayazbala-portfolio
+2. Осы ZIP ішіндегі БАРЛЫҚ файлдарды repository root-қа салыңыз (src, public, .github, package.json, т.б.).
+   ZIP файлының өзін ғана салуға болмайды.
+3. GitHub Settings > Pages > Build and deployment > Source: GitHub Actions таңдаңыз.
+4. Actions > Deploy portfolio to GitHub Pages жұмысын күтіңіз.
+5. Сайт мекенжайы: https://kuatakylbek44-ai.github.io/ayazbala-portfolio/
+
+VS Code-тан баламалы жүктеу:
+  git init
+  git add .
+  git commit -m "Publish Ayazbala portfolio"
+  git branch -M main
+  git remote add origin https://github.com/kuatakylbek44-ai/ayazbala-portfolio.git
+  git push -u origin main
+
+Жобаны тексеру:
+  npm ci
+  npm run build
